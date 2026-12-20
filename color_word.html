@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>顏色反應大挑戰 (Stroop 語音遊戲)</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --primary: #2563eb;
+      --success: #16a34a;
+      --danger: #dc2626;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 460px;
+      background: var(--card);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      text-align: center;
+      margin: 0 0 12px 0;
+    }
+
+    /* 模式切換按鈕 */
+    .mode-switch {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .mode-btn {
+      flex: 1;
+      padding: 10px;
+      border: 2px solid #e5e7eb;
+      border-radius: 12px;
+      background: #f9fafb;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #4b5563;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mode-btn.active {
+      border-color: var(--primary);
+      background: #eff6ff;
+      color: var(--primary);
+    }
+
+    /* 狀態列 */
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f3f4f6;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+
+    .timer {
+      color: var(--primary);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.1rem;
+    }
+
+    /* 15 宮格 (5x3) */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .cell {
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.1rem;
+      font-weight: 900;
+      background: #ffffff;
+      border-radius: 12px;
+      border: 3px solid transparent;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+      user-select: none;
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+
+    /* 當前目標黑框 */
+    .cell.active {
+      border-color: #111827;
+      transform: scale(1.08);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18);
+      z-index: 2;
+    }
+
+    /* 答對狀態 */
+    .cell.done {
+      background: #dcfce7;
+      opacity: 0.55;
+      transform: scale(0.95);
+    }
+
+    /* 答錯震動動畫 */
+    .cell.wrong {
+      border-color: var(--danger);
+      background: #fee2e2;
+      animation: shake 0.25s ease;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0) scale(1.08); }
+      25% { transform: translateX(-4px) scale(1.08); }
+      75% { transform: translateX(4px) scale(1.08); }
+    }
+
+    /* 語音監聽提示區 */
+    .mic-panel {
+      text-align: center;
+      padding: 10px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      margin-bottom: 14px;
+      min-height: 54px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .heard-text {
+      font-size: 0.95rem;
+      color: #475569;
+    }
+
+    .heard-highlight {
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    /* 操作按鈕 */
+    .controls {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 14px;
+      border: none;
+      border-radius: 14px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.1s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-start {
+      background: var(--primary);
+      color: white;
+    }
+
+    .btn-start.listening {
+      background: var(--danger);
+    }
+
+    .btn-reset {
+      background: #e5e7eb;
+      color: #374151;
+      flex: 0.6;
+    }
+
+    /* 手動輔助按鈕 (方便測試或吵雜環境) */
+    .manual-pad {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid #e5e7eb;
+    }
+
+    .manual-title {
+      font-size: 0.78rem;
+      color: #6b7280;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    .manual-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+
+    .manual-btn {
+      padding: 8px 0;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      background: white;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    .result-banner {
+      display: none;
+      margin-top: 12px;
+      padding: 12px;
+      background: #dcfce7;
+      color: #166534;
+      border-radius: 12px;
+      text-align: center;
+      font-weight: 800;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>顏色反應大挑戰</h1>
+
+    <!-- 遊戲模式 -->
+    <div class="mode-switch">
+      <button class="mode-btn active" id="modeColorBtn" onclick="setMode('color')">讀文字的顏色</button>
+      <button class="mode-btn" id="modeWordBtn" onclick="setMode('word')">讀文字的字音</button>
+    </div>
+
+    <!-- 進度與計時 -->
+    <div class="status-bar">
+      <div>進度：<span id="progressText">0 / 15</span></div>
+      <div class="timer" id="timerText">0.00 秒</div>
+    </div>
+
+    <!-- 15 宮格 -->
+    <div class="grid" id="grid"></div>
+
+    <!-- 麥克風辨識狀態 -->
+    <div class="mic-panel">
+      <div class="heard-text" id="statusText">按下「開始挑戰」並允許麥克風權限</div>
+    </div>
+
+    <!-- 控制按鈕 -->
+    <div class="controls">
+      <button class="btn btn-start" id="startBtn" onclick="toggleGame()">開始挑戰 (開啟麥克風)</button>
+      <button class="btn btn-reset" onclick="resetBoard()">換一盤</button>
+    </div>
+
+    <!-- 通關提示 -->
+    <div class="result-banner" id="resultBanner"></div>
+
+    <!-- 手動點擊備用區 -->
+    <div class="manual-pad">
+      <div class="manual-title">環境吵雜或無麥克風時，可點擊下方按鈕作答</div>
+      <div class="manual-grid" id="manualGrid"></div>
+    </div>
+  </div>
+
+  <script>
+    // 顏色定義與同音字容錯表
+    const COLORS = [
+      { name: "黃", hex: "#eab308", aliases: ["黃", "皇", "煌", "惶", "黄", "huang"] },
+      { name: "藍", hex: "#2563eb", aliases: ["藍", "蘭", "攔", "籃", "難", "男", "蓝", "lan"] },
+      { name: "紅", hex: "#dc2626", aliases: ["紅", "洪", "宏", "弘", "虹", "红", "hong"] },
+      { name: "紫", hex: "#9333ea", aliases: ["紫", "子", "紙", "指", "止", "只", "zi"] },
+      { name: "綠", hex: "#16a34a", aliases: ["綠", "律", "慮", "濾", "率", "旅", "绿", "lv", "lu"] },
+      { name: "橙", hex: "#f97316", aliases: ["橙", "成", "城", "程", "承", "誠", "橘", "桔", "cheng"] },
+      { name: "黑", hex: "#111827", aliases: ["黑", "嘿", "hei"] }
+    ];
+
+    let mode = "color"; // 'color' = 讀顏色, 'word' = 讀字音
+    let board = [];
+    let currentIndex = 0;
+    let isPlaying = false;
+    let startTime = 0;
+    let timerInterval = null;
+    let recognition = null;
+    let lastProcessedLen = 0;
+
+    // 初始化手動輔助按鈕
+    const manualGrid = document.getElementById("manualGrid");
+    COLORS.forEach(c => {
+      const btn = document.createElement("button");
+      btn.className = "manual-btn";
+      btn.textContent = c.name;
+      btn.style.color = c.hex;
+      btn.onclick = () => checkAnswer(c.name);
+      manualGrid.appendChild(btn);
+    });
+
+    // 切換模式
+    function setMode(newMode) {
+      mode = newMode;
+      document.getElementById("modeColorBtn").classList.toggle("active", mode === "color");
+      document.getElementById("modeWordBtn").classList.toggle("active", mode === "word");
+      resetBoard();
+    }
+
+    // 產生 15 個「字與顏色不同」的隨機題目
+    function generateBoard() {
+      board = [];
+      for (let i = 0; i < 15; i++) {
+        const wordObj = COLORS[Math.floor(Math.random() * COLORS.length)];
+        let colorObj;
+        do {
+          colorObj = COLORS[Math.floor(Math.random() * COLORS.length)];
+        } while (colorObj.name === wordObj.name); // 確保字義與字體顏色交錯
+
+        board.push({ word: wordObj, color: colorObj });
+      }
+      renderBoard();
+    }
+
+    function renderBoard() {
+      const grid = document.getElementById("grid");
+      grid.innerHTML = "";
+      board.forEach((item, idx) => {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.id = `cell-${idx}`;
+        cell.textContent = item.word.name;
+        cell.style.color = item.color.hex;
+        if (idx === currentIndex && currentIndex < 15) {
+          cell.classList.add("active");
+        } else if (idx < currentIndex) {
+          cell.classList.add("done");
+        }
+        grid.appendChild(cell);
+      });
+      document.getElementById("progressText").textContent = `${currentIndex} / 15`;
+    }
+
+    function resetBoard() {
+      stopGame();
+      currentIndex = 0;
+      document.getElementById("timerText").textContent = "0.00 秒";
+      document.getElementById("resultBanner").style.display = "none";
+      document.getElementById("statusText").textContent = "按下「開始挑戰」並允許麥克風權限";
+      generateBoard();
+    }
+
+    function startTimer() {
+      startTime = Date.now();
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
+        document.getElementById("timerText").textContent = `${elapsed} 秒`;
+      }, 30);
+    }
+
+    function stopTimer() {
+      clearInterval(timerInterval);
+    }
+
+    // 判斷答案是否正確
+    function checkAnswer(spokenText) {
+      if (!isPlaying || currentIndex >= 15) return;
+
+      const targetObj = mode === "color" ? board[currentIndex].color : board[currentIndex].word;
+      const isMatch = targetObj.aliases.some(alias => spokenText.includes(alias));
+
+      if (isMatch) {
+        const currentCell = document.getElementById(`cell-${currentIndex}`);
+        currentCell.classList.remove("active", "wrong");
+        currentCell.classList.add("done");
+        currentIndex++;
+        document.getElementById("progressText").textContent = `${currentIndex} / 15`;
+
+        if (currentIndex >= 15) {
+          // 過關
+          const finalTime = ((Date.now() - startTime) / 1000).toFixed(2);
+          stopGame();
+          const banner = document.getElementById("resultBanner");
+          banner.style.display = "block";
+          banner.textContent = `恭喜完成！總耗時 ${finalTime} 秒`;
+          document.getElementById("statusText").textContent = "點擊「換一盤」可再挑戰一次";
+        } else {
+          document.getElementById(`cell-${currentIndex}`).classList.add("active");
+        }
+      } else {
+        // 檢查是否唸到了「其他顏色」
+        const otherColor = COLORS.find(c => c.name !== targetObj.name && c.aliases.some(a => spokenText.includes(a)));
+        if (otherColor) {
+          const currentCell = document.getElementById(`cell-${currentIndex}`);
+          currentCell.classList.remove("wrong");
+          void currentCell.offsetWidth; // 觸發重繪以重新播放動畫
+          currentCell.classList.add("wrong");
+        }
+      }
+    }
+
+    // 初始化 Web Speech API
+    function initSpeech() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        document.getElementById("statusText").textContent = "此瀏覽器不支援語音辨識，請使用 Chrome / Safari 或下方按鈕";
+        return null;
+      }
+
+      const rec = new SpeechRecognition();
+      rec.lang = "zh-TW";
+      rec.continuous = true;
+      rec.interimResults = true;
+
+      rec.onresult = (event) => {
+        const results = event.results;
+        const latestResult = results[results.length - 1];
+        const transcript = latestResult[0].transcript.trim();
+
+        // 只取最新多出來的字元進行比對，避免重複觸發
+        const newPart = transcript.slice(lastProcessedLen);
+        if (latestResult.isFinal) {
+          lastProcessedLen = 0;
+        } else {
+          lastProcessedLen = transcript.length;
+        }
+
+        document.getElementById("statusText").innerHTML = `聽到：<span class="heard-highlight">${transcript.slice(-8)}</span>`;
+
+        if (newPart) {
+          // 逐字判斷，支援連續快唸（例如：紅黃藍）
+          for (const ch of newPart) {
+            checkAnswer(ch);
+          }
+        }
+      };
+
+      rec.onerror = (event) => {
+        console.warn("Speech error:", event.error);
+        if (event.error === "not-allowed") {
+          document.getElementById("statusText").textContent = "麥克風權限被拒絕，請在瀏覽器設定開啟";
+          stopGame();
+        }
+      };
+
+      rec.onend = () => {
+        // 如果遊戲還在進行中（例如手機自動斷音），自動重新啟動收音
+        if (isPlaying) {
+          lastProcessedLen = 0;
+          try { rec.start(); } catch (e) {}
+        }
+      };
+
+      return rec;
+    }
+
+    function toggleGame() {
+      if (isPlaying) {
+        stopGame();
+        document.getElementById("statusText").textContent = "已暫停";
+      } else {
+        if (currentIndex >= 15) {
+          currentIndex = 0;
+          document.getElementById("resultBanner").style.display = "none";
+          generateBoard();
+        }
+        isPlaying = true;
+        lastProcessedLen = 0;
+        startTimer();
+
+        const btn = document.getElementById("startBtn");
+        btn.textContent = "停止遊戲";
+        btn.classList.add("listening");
+        document.getElementById("statusText").textContent = "麥克風監聽中... 請大聲唸出答案";
+
+        if (!recognition) {
+          recognition = initSpeech();
+        }
+        if (recognition) {
+          try { recognition.start(); } catch (e) {}
+        }
+      }
+    }
+
+    function stopGame() {
+      isPlaying = false;
+      stopTimer();
+      const btn = document.getElementById("startBtn");
+      btn.textContent = "開始挑戰 (開啟麥克風)";
+      btn.classList.remove("listening");
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+      }
+    }
+
+    // 頁面載入時產生第一盤
+    generateBoard();
+  </script>
+</body>
+</html>
